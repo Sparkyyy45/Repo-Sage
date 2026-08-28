@@ -3,7 +3,7 @@
 import { getSavedIssues, removeIssue, updateIssueStatus, type IssueStatus, type SavedIssue } from "@/lib/saved-issues";
 import { Bookmark, BookmarkCheck, BookOpen, ExternalLink, GitMerge, GitPullRequest, MoreHorizontal, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { EmptyState } from "./empty-state";
 
 const statusMeta: Record<IssueStatus, { label: string; icon: React.ElementType; classes: string }> = {
@@ -32,28 +32,35 @@ function countByStatus(issues: SavedIssue[]): Record<IssueStatus, number> {
 }
 
 export function SavedIssuesSection() {
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [issues, setIssues] = useState<SavedIssue[]>([]);
   const [activeTab, setActiveTab] = useState<IssueStatus>("saved");
+  const [loaded, setLoaded] = useState(false);
 
-  const all = getSavedIssues();
-  const counts = countByStatus(all);
-  const filtered = all.filter((i) => i.status === activeTab);
-  const total = all.length;
+  // Load saved issues from storage once on mount
+  useEffect(() => {
+    setIssues(getSavedIssues());
+    setLoaded(true);
+  }, []);
+
+  const counts = countByStatus(issues);
+  const filtered = issues.filter((i) => i.status === activeTab);
+  const total = issues.length;
 
   const handleAdvance = (issue: SavedIssue) => {
     const next = nextStatus[issue.status];
     if (next) {
-      updateIssueStatus(issue.id, next);
-      setRefreshKey((k) => k + 1);
+      const updated = updateIssueStatus(issue.id, next);
+      setIssues(updated);
     }
   };
 
   const handleRemove = (id: number) => {
-    removeIssue(id);
-    setRefreshKey((k) => k + 1);
+    const updated = removeIssue(id);
+    setIssues(updated);
   };
 
-  if (total === 0) {
+  // Show empty state before hydration to avoid flash of stale content
+  if (!loaded || total === 0) {
     return (
       <div className="rounded-2xl card-glow p-6">
         <EmptyState
@@ -66,7 +73,7 @@ export function SavedIssuesSection() {
   }
 
   return (
-    <div className="rounded-2xl card-glow p-6" key={refreshKey}>
+    <div className="rounded-2xl card-glow p-6">
       <div className="flex items-center justify-between mb-1">
         <div className="flex items-center gap-2">
           <h2 className="text-lg font-semibold tracking-tight text-foreground">
